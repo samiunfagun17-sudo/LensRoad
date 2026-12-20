@@ -26,7 +26,17 @@ crops/
 *.jsonl
 *_annotations*.json
 
-# Experiment outputs. Keep source scripts directly under roi_experiment.
+# Generated results and local detector checkpoints
+/RetinaNet/results/
+# Keep archived artifacts ignored if restored locally.
+/segmentation_experiment/generated*/
+/segmentation_experiment/prepared/
+/segmentation_experiment/weights/
+/segmentation_experiment/results*/
+/segmentation_experiment/predictions/
+/segmentation_experiment/review/
+/segmentation_experiment/reports/
+/segmentation_experiment/*.cache
 /results*/
 /roi_experiment/*/
 /roi_experiment/*.html

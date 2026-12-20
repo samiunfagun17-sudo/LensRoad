@@ -1,0 +1,6 @@
+# Windows CPython 3.12, CPU inference. Install in .venv-retinanet only.
+--index-url https://download.pytorch.org/whl/cpu
+torch==2.8.0+cpu
+torchvision==0.23.0+cpu
+Pillow==11.3.0
+numpy==2.2.6

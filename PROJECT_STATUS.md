@@ -1,8 +1,53 @@
-# LensRoad — DenseNet121 project handoff
+# LensRoad — DenseNet121 classification and RetinaNet detection
 
-**Snapshot: 19 December 2026 · Windows / VS Code · paths relative to the LensRoad root**
+**Snapshot: 20 December 2026 · Windows / VS Code · paths relative to the LensRoad root**
 
-Seven classification runs and the post-training error analysis are complete. **Nothing needs resuming.** The next proposed experiment is Adaptive ROI preprocessing. It has not been implemented, validated or trained. This handoff does not authorize training.
+Seven classification runs and error analysis are complete. The supplied RetinaNet checkpoint now runs locally. **Nothing needs resuming.** Adaptive ROI is an optional historical proposal, not an active task. No training is authorized by this handoff.
+
+## Current scope and verified entry points
+
+- Keep root DenseNet121 scripts, results/, results_finetuned/ and roi_experiment/ in place: the existing loaders and manifests depend on this layout. Keep the v13 COCO ZIP and its extracted train directory. The annotations contain detection boxes as well as polygons.
+- Classification uses the original Python 3.12.10 installation under LocalAppData (TensorFlow 2.22.0), with dependencies in [requirements.txt](requirements.txt). The base environment still reports unrelated MediaPipe conflicts with NumPy and protobuf; do not downgrade working classifier dependencies to fix MediaPipe.
+- Detection uses [predict.py](RetinaNet/predict.py), [its requirements](RetinaNet/requirements.txt) and the local .venv-retinanet interpreter. CPU torch 2.8.0, torchvision 0.23.0, NumPy 2.2.6 and Pillow 11.3.0. Evaluation additionally uses pycocotools 2.0.11 from PyPI. pip check passed. The supplied RetinaNet/best (1).pth is an epoch-12 Torchvision ResNet50 FPN v2 checkpoint; SHA-256 54d7acf42a2bfdecc30423fa677d71d23d5e3d258057d450a66baeaded1346ad. Class IDs 1–5 follow the DenseNet order below; 0 is background.
+- Segmentation, YOLO, U-Net and SegFormer are outside the assignment. The segmentation_experiment directory (9,804 files) and .venv-seg-road (33,389 files) were moved intact to the sibling directory ../LensRoad_backup_20261220/. File counts and byte totals matched after moving. This is a local archive, not a runtime dependency. Virtual environments contain absolute paths; restore the original layout or recreate the environment from its archived dependency list if needed.
+
+### Reproduce the post-cleanup checks (PowerShell from project root)
+
+```powershell
+$dense = Join-Path $env:LOCALAPPDATA 'Programs\Python\Python312\python.exe'
+$det = '.\.venv-retinanet\Scripts\python.exe'
+$image = '.\results\_dataset\Multi-class Road-Surface Condition Dataset.v13i.coco-segmentation\train\108_jpg.rf.c30700172f27df1614f2b2bd3031a322.jpg'
+& $det -B .\RetinaNet\predict.py $image
+& $dense -B .\densenet121.py --predict $image --output results_finetuned
+& $dense -B .\roi_experiment\predict.py .\roi_experiment\prepared_v2\crops\1924.png --model .\roi_experiment\resumed_roi_v1\final\all_roi\best.keras
+& $dense -B .\roi_experiment\compare_finetuned.py
+```
+
+Image 990 (validation scene 515, annotation 1924) has one pothole. At the existing 0.25 threshold RetinaNet returned Potholes 95.25% (box IoU 0.851 against annotation) and an overlapping Open_Manhole 67.77% false positive. Both labels are visible in RetinaNet/results/20261220_205243_764289/; each interactive run writes new JPEG and JSON files. Historical full-image fine-tuning predicted Damaged_Asphalt 50.93% (incorrect); the final all-object classifier predicted Potholes 76.19% on the supplied crop. This is a functional check, not a benchmark. Do not tune thresholds using a single photo.
+
+### RetinaNet audit — detection only
+
+**Replay completed.** Local CPU precision and recall match the Kaggle export exactly. Absolute differences on the 0–1 scale were 3.47e-8 for AP50 and 3.57e-9 for AP50–95. The archived membership and metrics strongly support this reconstruction; no independent remote checksum was available. The SHA-256 of comma-joined test image IDs sorted lexicographically is e8bfa0150db1020ae273b2e19a4dabbe14ebe33c57c7523acec30d7c28676879.
+
+Local outputs in `RetinaNet/results/audit_v1/`: REPORT.md, replay_summary.json, by_class.csv, test_manifest.csv, false_positives.csv, false_positives.jpg, per-image predictions/ and curves/ (overview and five separate plots). These outputs are ignored by Git. See [README](README.md) for class scores. Cracks have the weakest AP50 (3.00%); open manhole estimates rest on just 12 objects.
+
+At the predetermined operating point, 669 FP occurred in 255 images; 37 scored ≥90%. Overlap bins: 306 partial (0.10–<0.50), 251 low (<0.10), 103 wrong class (≥0.50) and 9 same-class duplicates. Among wrong-class detections, 41 pothole boxes were labeled damaged asphalt and 23 the reverse. These count detections, not distinct objects. Review box extent and class definitions on validation before changing thresholds or suppression. No healthy-image false-positive rate can be inferred.
+
+- [history.json](RetinaNet/history.json) and [test.json](RetinaNet/test.json) are directly under RetinaNet/. Fifteen sequential epochs; all metrics finite, in range and consistent with integer matched detections. Epoch 12 maximizes both validation mAP50–95 (15.1535%) and mAP50 (26.9958%), matching the checkpoint metadata. At epoch 12 validation precision/recall were 25.1534%/33.0645%. Training loss kept falling from 0.1622 to 0.1005 by epoch 15, but mAP50–95 ended at 12.7955%. This suggests overfitting or noisy validation, not proof of a specific cause. No validation loss was recorded.
+- Kaggle test: box mAP50 28.1851%, mAP50–95 16.5308%, micro precision 21.4789%, recall 29.6117%. These imply 183 TP, 669 FP, 435 FN on 618 objects. Reported GPU inference 75.64 ms/image excluding loading, host transfer and five warmups. Do not conflate these with DenseNet121 accuracy or CPU latency.
+- Local Downloads/LensRoad_RetinaNet.ipynb was inspected, not run. It loads existing image folders, not a newly randomized split. It specifies 20 epochs and exports best_epoch, while the provided history stops at 15 and test.json omits best_epoch. No stopping reason or exact executed notebook snapshot was provided. The files and weights support epoch 12; do not infer why the log ends.
+- [replay.py](RetinaNet/replay.py) checks the original archived ZIP SHA-256, model SHA-256, all image/annotation IDs, splits, scene IDs, labels and per-image checksums against the authoritative manifests. The original archive is used only to reproduce the detector evaluation. Polygon extrema converted to float32 boxes match the notebook, not the rounded COCO bbox field. Split: train 2,521/5,065, validation 316/620, test 316/618 images/objects. The 316 test images cover 96 scene groups; no scene ID or exact hash crosses splits. This is not the historical 262-image or paired 254-image classification test. The Kaggle export itself contains no independent ID list or dataset hash.
+- [score_replay.py](RetinaNet/score_replay.py) uses COCOeval bbox AP, score floor 0.001, 100 detections/image, all sizes. Micro and class P/R use score ≥0.25 and IoU ≥0.50. Test results are descriptive only. Keep tuning on validation and check genuinely healthy scenes separately.
+- [lensroad_predict.py](lensroad_predict.py) provides a versioned JSON API and CLI. Use `& $dense -B .\lensroad_predict.py $image --task both` with the variables above. Full-image classification and detection are separate outputs, not a cascade. No output files are written. See [README](README.md) for interpreter overrides.
+
+Reproduction from a fresh output tree (PowerShell, variables above). The plots and score tables use exclusive creation to preserve prior results. The replay can resume from completed per-image records. Do not run training or rerun the notebook.
+
+```powershell
+& $det -m pip install pycocotools==2.0.11
+& $dense -B .\RetinaNet\plot_history.py
+& $det -B .\RetinaNet\replay.py
+& $det -B .\RetinaNet\score_replay.py
+```
 
 ## Start here in a new chat
 
@@ -133,7 +178,7 @@ See `roi_experiment/error_analysis_20261219_213709/paired_roi_test_class_metrics
 | [train.py](roi_experiment/train.py), [evaluate.py](roi_experiment/evaluate.py), [confusion_matrix.py](roi_experiment/confusion_matrix.py), [predict.py](roi_experiment/predict.py) | Initial modular workflow; prediction requires a supplied ROI and explicit model. |
 | [quality_train.py](roi_experiment/quality_train.py), [quality_evaluate.py](roi_experiment/quality_evaluate.py) | Audited-manifest workflow; not the final batch runner. |
 | [run_approved_experiments.py](roi_experiment/run_approved_experiments.py), [run_cached_experiments.py](roi_experiment/run_cached_experiments.py) | Shared input/evaluation logic and completed frozen runs. |
-| [finetune.py](roi_experiment/finetune.py), [resume_finetune.py](roi_experiment/resume_finetune.py), [compare_finetuned.py](roi_experiment/compare_finetuned.py) | Two-rate training, recovery and final reporting. Standalone comparison defaults to the old partial folder; the resume runner redirected it during finalization. Read the saved comparison instead. |
+| [finetune.py](roi_experiment/finetune.py), [resume_finetune.py](roi_experiment/resume_finetune.py), [compare_finetuned.py](roi_experiment/compare_finetuned.py) | Two-rate training, recovery and final reporting. The comparison now reads the completed resumed report without replacing it and supports the historical staging layout. |
 | [error_analysis.py](roi_experiment/error_analysis.py) | Inference-only audit; writes new timestamped CSVs and galleries. The existing HTML review is a separate summary. No need to rerun. |
 
 ## Proposed Adaptive ROI plan — not executed
@@ -147,4 +192,4 @@ See `roi_experiment/error_analysis_20261219_213709/paired_roi_test_class_metrics
 5. **After separate approval:** compare fixed vs adaptive using the same training rows, seeds, initialization strategy, normalization, weights, budget and validation-loss checkpoint rule. Train matching frozen heads before matching partial fine-tunes; do not give only one arm a previously adapted checkpoint. Never reuse frozen features across crop policies or during fine-tuning. Track macro F1, class recalls, swap counts, manhole false positives, loss gaps and high-confidence errors. Compare matched predictions and bootstrap by scene, not individual correlated crops. Report paired and all-object results separately.
 6. **Decision sequence:** if context helps validation without erasing narrow targets, lock the recipe. If not, inspect annotation ambiguity and target scale before adding capacity. Consider regularization or lower learning rates, then a separate architecture comparison with the same protocol. Predeclare any change to checkpoint criteria. For a new independent generalization claim, collect unseen capture sessions.
 
-**Deployment boundary:** all ROI figures assume a supplied ground-truth box. The classifier has five damage labels, no normal-road class and no localization. A real system needs a human or a separately trained detector/segmenter to propose regions, then the identical crop transform and classifier. Evaluate missed damage, spurious detections on normal roads, localization and class-specific detection precision/recall or AP on independent scenes. No end-to-end detector result exists here.
+**Deployment boundary:** ROI scores assume supplied ground-truth boxes. RetinaNet detects and labels boxes independently. The two models have not been evaluated as a cascade. The classifier has no normal-road class. Evaluate missed damage, spurious detections on normal roads, localization and class-specific AP on independent scenes.
