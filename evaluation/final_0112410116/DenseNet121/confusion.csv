@@ -1,0 +1,6 @@
+actual / predicted,Cracks,Damaged_Asphalt,Open_Manhole,Potholes,Water_Filled_Potholes
+Cracks,136,18,0,26,2
+Damaged_Asphalt,33,90,0,42,23
+Open_Manhole,1,1,10,0,0
+Potholes,18,38,1,74,13
+Water_Filled_Potholes,5,11,0,2,74
